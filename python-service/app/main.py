@@ -12,7 +12,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import init_db
-from app.routes import leads, customer_accounts, opportunities, quotes, orders
+from app.routes import (
+    leads,
+    customer_accounts,
+    opportunities,
+    quotes,
+    orders,
+    classification,
+)
 
 
 @asynccontextmanager
@@ -46,6 +53,7 @@ app.include_router(customer_accounts.router)
 app.include_router(opportunities.router)
 app.include_router(quotes.router)
 app.include_router(orders.router)
+app.include_router(classification.router)
 
 
 @app.get("/", tags=["health"])

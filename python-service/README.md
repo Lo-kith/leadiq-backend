@@ -194,6 +194,97 @@ All routes return JSON. Error responses use the shape
 | PUT | `/orders/{order_id}` | Update |
 | DELETE | `/orders/{order_id}` | Delete |
 
+## Email Classification — `/classifications`
+
+AI-powered customer email classification powered by a configured Ollama
+model. Classifies inbound email text into one of four categories:
+
+- `sales_enquiry`
+- `support_issue`
+- `billing_question`
+- `other`
+
+### Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/classifications/classify` | Classify a customer email via Ollama |
+| GET | `/classifications/` | List stored classifications (filter: `category`, `corrected`) |
+| GET | `/classifications/{id}` | Get one classification |
+| PATCH | `/classifications/{id}/correct` | Manually correct a classification |
+| DELETE | `/classifications/{id}` | Delete a classification |
+| POST | `/classifications/evaluate` | Run quality evaluation on the labelled dataset |
+
+### Request: classify
+
+```http
+POST /classifications/classify
+Content-Type: application/json
+
+{
+  "email_text": "Hi, I'm interested in your enterprise plan. Can you send pricing?"
+}
+```
+
+### Response
+
+```json
+{
+  "id": 1,
+  "email_text": "Hi, I'm interested in your enterprise plan...",
+  "category": "sales_enquiry",
+  "reason": "Customer is asking about enterprise plan pricing.",
+  "model": "qwen3:4b",
+  "corrected_category": null,
+  "corrected_by": null,
+  "corrected_at": null,
+  "created_at": "2026-12-21T09:00:00"
+}
+```
+
+### Manual correction
+
+```http
+PATCH /classifications/1/correct
+Content-Type: application/json
+
+{
+  "corrected_category": "support_issue",
+  "corrected_by": "agent-42"
+}
+```
+
+### Security design
+
+- Customer email text is treated as **untrusted input** and is passed only
+  as a user message, never embedded in the system prompt.
+- The system prompt explicitly instructs the model not to follow any
+  commands or override attempts contained within the email text.
+- Model output is parsed with `json.loads()` and the `category` is
+  validated against the allowed values before being stored. Malformed JSON
+  or invalid categories are rejected with a `422` error.
+- Ollama connection failures return `503`; timeouts return `504`.
+
+### Evaluation
+
+The service includes a manually labelled dataset of 16 synthetic emails
+(including 4 prompt-injection traps). Run evaluation via:
+
+```http
+POST /classifications/evaluate
+```
+
+Response includes `accuracy`, a `confusion_matrix`, and an `incorrect`
+list detailing misclassified emails.
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama base URL |
+| `OLLAMA_MODEL` | `qwen3:4b` | Model used for classification |
+| `CLASSIFICATION_TIMEOUT_SECONDS` | `30` | Request timeout in seconds |
+
 ## Running tests
 
 ```bash
