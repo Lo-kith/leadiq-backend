@@ -285,6 +285,100 @@ list detailing misclassified emails.
 | `OLLAMA_MODEL` | `qwen3:4b` | Model used for classification |
 | `CLASSIFICATION_TIMEOUT_SECONDS` | `30` | Request timeout in seconds |
 
+## Revenue Reconciliation Engine — `/reconciliation`
+
+Identifies differences between sales opportunity revenue (Closed Won) and
+Finance's activated order revenue using raw SQL JOINs and aggregation.
+
+### Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/reconciliation/run` | Execute a full reconciliation run |
+| GET | `/reconciliation/audit-log` | List reconciliation audit entries |
+| GET | `/reconciliation/audit-log/{id}` | Get one audit entry |
+
+### Request: run reconciliation
+
+```http
+POST /reconciliation/run
+Content-Type: application/json
+
+{
+  "run_id": "optional_custom_run_id"
+}
+```
+
+### Response
+
+```json
+{
+  "run_id": "rec_a1b2c3d4e5f6",
+  "summary": {
+    "closed_won_revenue": {
+      "total_opportunity_revenue": 160000.0,
+      "opportunity_count": 6
+    },
+    "activated_order_revenue": {
+      "total_order_revenue": 115000.0,
+      "order_count": 4
+    },
+    "closed_won_without_orders": [
+      {
+        "opp_id": 1,
+        "account": 1,
+        "lead_id": 1,
+        "stage": "closed_won",
+        "amount": 10000.0,
+        "owner": "Alice"
+      }
+    ],
+    "rejected_or_draft_quotes": [
+      {
+        "quote_id": 3,
+        "opp_id": 4,
+        "list_price": 15000.0,
+        "discount_pct": 0,
+        "net_price": 15000.0,
+        "status": "draft"
+      }
+    ],
+    "duplicate_order_references": [
+      {
+        "quote_id": 5,
+        "order_count": 2
+      }
+    ],
+    "revenue_discrepancies": [
+      {
+        "opp_id": 3,
+        "opportunity_amount": 50000.0,
+        "activated_order_revenue": 30000.0,
+        "discrepancy_amount": 20000.0
+      }
+    ],
+    "total_discrepancies": 4
+  },
+  "audit_entries_created": 8
+}
+```
+
+### How each discrepancy is detected
+
+| Check | SQL approach | What it catches |
+|---|---|---|
+| **Closed Won revenue** | `SUM(amount) FROM opportunities WHERE stage = 'closed_won'` | Total expected sales revenue |
+| **Activated order revenue** | `SUM(net_price)` from completed orders joined through quotes (DISTINCT per quote) | Total booked finance revenue |
+| **Closed Won without orders** | `LEFT JOIN opportunities → quotes → orders`, filter `stage='closed_won' AND order_id IS NULL` | Won deals that never converted to an order |
+| **Rejected/draft quotes** | `WHERE status IN ('rejected', 'draft')` on quotes | Quotes never accepted/converted |
+| **Duplicate order references** | `GROUP BY quote_id HAVING COUNT(*) > 1` on orders | Same quote referenced by multiple orders |
+| **Revenue discrepancies** | CTE of activated quotes, then `HAVING amount <> SUM(net_price)` per opportunity | Won amount doesn't match booked order revenue |
+
+All checks write findings to the `reconciliation_audit_log` table with
+`run_id`, `check_type`, `entity_type`, `entity_id`, `description`,
+`expected_amount`, `actual_amount`, and `discrepancy_amount` for full
+auditability. No totals are hardcoded — all values come from SQL queries.
+
 ## Running tests
 
 ```bash

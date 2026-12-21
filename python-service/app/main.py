@@ -19,6 +19,7 @@ from app.routes import (
     quotes,
     orders,
     classification,
+    reconciliation,
 )
 
 
@@ -54,6 +55,7 @@ app.include_router(opportunities.router)
 app.include_router(quotes.router)
 app.include_router(orders.router)
 app.include_router(classification.router)
+app.include_router(reconciliation.router)
 
 
 @app.get("/", tags=["health"])
